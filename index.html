@@ -118,7 +118,7 @@
       var li=document.createElement('li');
       var when=new Date(r.ts).toLocaleDateString('ar-EG',{day:'2-digit',month:'2-digit'});
       li.innerHTML='<span>'+(r.reason||r.kind)+' <span style="color:#6f6f78;font-size:11px">'+when+'</span></span>'+
-        '<span class="'+(r.delta>0?'p':'m')+'">'+(r.delta>0?'+':'')+r.delta+'</span>';
+        '<span class="'+(r.delta>0?'p':'m')+'" dir="ltr">'+(r.delta>0?'+':'-')+Math.abs(r.delta)+'</span>';
       ledgerEl.appendChild(li);
     });
   }
