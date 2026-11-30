@@ -98,7 +98,7 @@
 
   function refresh(){
     var u = API.user();
-    if(!u){ balEl.textContent='—'; whoEl.textContent='سجّل الدخول تشوف رصيدك.'; btnLogout.style.display='none'; btnLogin.style.display=''; renderLedger([]); return; }
+    if(!u){ balEl.textContent='0'; whoEl.textContent='سجّل الدخول تشوف رصيدك.'; btnLogout.style.display='none'; btnLogin.style.display=''; renderLedger([]); return; }
     balEl.textContent = API.balance().toLocaleString('en-US');
     whoEl.textContent = (u.displayName || u.email || '');
     btnLogout.style.display=''; btnLogin.style.display='none';
