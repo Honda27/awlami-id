@@ -372,7 +372,7 @@
         var li = el('li');
         var when = new Date(r.ts).toLocaleDateString('ar-EG', { day: '2-digit', month: '2-digit' });
         li.innerHTML = '<span>' + (r.reason || r.kind) + ' <span style="color:#6f6f78;font-size:11px">' + when + '</span></span>' +
-          '<span class="' + (r.delta > 0 ? 'p' : 'm') + '">' + (r.delta > 0 ? '+' : '') + r.delta + '</span>';
+          '<span class="' + (r.delta > 0 ? 'p' : 'm') + '" dir="ltr">' + (r.delta > 0 ? '+' : '-') + Math.abs(r.delta) + '</span>';
         list.appendChild(li);
       });
       if (!rows.length) list.appendChild(el('li', null, '<span style="color:#8a8a92">مفيش حركات لسه</span>'));
@@ -416,6 +416,7 @@
     ensureFirebase().then(function (f) {
       f.auth.onAuthStateChanged(function (u) {
         state.user = u || null;
+        if (sheet && sheet.classList.contains('on')) closeSheet();
         if (!u) { state.doc = null; paint(); emit(); return; }
         ensureDoc().then(function () { paint(); emit(); trackRead(); }).catch(function (e) {
           console.warn('[AwlamyID] doc', e); paint(); emit();
