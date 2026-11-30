@@ -1,0 +1,444 @@
+/* ============================================================
+   أولامي ID — حساب واحد ومحفظة نقاط لكل مواقع أولامي
+   نسخة 1.0 — by HONDA
+   الاستخدام على أي موقع: <script src="https://honda27.github.io/awlami-id/id.js" defer></script>
+   ============================================================ */
+(function () {
+  'use strict';
+
+  var VERSION = '1.0.0';
+  var SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
+  var HUB = 'https://honda27.github.io/awlami-id/';
+
+  // ---- إعدادات الاقتصاد: كل الأرقام هنا في مكان واحد ----
+  var ECON = {
+    daily:  { points: 10, cap: 10 },              // دخول يومي
+    streak: { bonus3: 15, bonus7: 30 },           // مكافأة السلسلة (تُضاف بدل العادي)
+    play:   { points: 20, cap: 100, minMs: 60000 },
+    read:   { points: 5,  cap: 30,  minMs: 60000 },
+    activate: { points: 50 },
+    welcome: { points: 50 },
+    dailyCapTotal: 300
+  };
+
+  var FIREBASE = {
+    apiKey: "AIzaSyA04ouAcwWskWTvmwjPCyLtjtvCXE_2Wf0",
+    authDomain: "olami-family.firebaseapp.com",
+    projectId: "olami-family",
+    storageBucket: "olami-family.firebasestorage.app",
+    messagingSenderId: "884028507726",
+    appId: "1:884028507726:web:f6cf0b6bb7240bb8d2651f"
+  };
+
+  var SITE = location.hostname.replace(/^www\./, '');
+  var SITE_LABEL = {
+    'awlamy.blogspot.com': 'المتجر',
+    'shoofcartoon.blogspot.com': 'شوف كرتون',
+    'awlamyai.blogspot.com': 'أدوات AI',
+    'awalemtv.blogspot.com': 'عوالم TV',
+    'honda27.github.io': 'شبكة أولامي'
+  }[SITE] || SITE;
+
+  var state = { user: null, doc: null, ready: false, listeners: [] };
+  var fb = null; // {auth, db}
+
+  /* ---------- helpers ---------- */
+  function dayKey(d) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d || new Date());
+    } catch (e) {
+      return (d || new Date()).toISOString().slice(0, 10);
+    }
+  }
+  function el(tag, cls, html) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (html != null) n.innerHTML = html;
+    return n;
+  }
+  function loadScript(src) {
+    return new Promise(function (res, rej) {
+      var s = document.createElement('script');
+      s.src = src; s.async = true;
+      s.onload = res; s.onerror = function () { rej(new Error('load fail ' + src)); };
+      document.head.appendChild(s);
+    });
+  }
+  function fmt(n) { return (n || 0).toLocaleString('en-US'); }
+
+  /* ---------- firebase (lazy) ---------- */
+  function ensureFirebase() {
+    if (fb) return Promise.resolve(fb);
+    return loadScript(SDK + 'firebase-app-compat.js')
+      .then(function () { return loadScript(SDK + 'firebase-auth-compat.js'); })
+      .then(function () { return loadScript(SDK + 'firebase-firestore-compat.js'); })
+      .then(function () {
+        if (!window.firebase.apps.length) window.firebase.initializeApp(FIREBASE);
+        fb = { auth: window.firebase.auth(), db: window.firebase.firestore() };
+        try { fb.auth.setPersistence(window.firebase.auth.Auth.Persistence.LOCAL); } catch (e) {}
+        return fb;
+      });
+  }
+
+  /* ---------- wallet ops ---------- */
+  function userRef() { return fb.db.collection('wallets').doc(state.user.uid); }
+
+  function ensureDoc() {
+    var ref = userRef();
+    return ref.get().then(function (snap) {
+      if (snap.exists) return snap.data();
+      var fresh = {
+        name: (state.user.displayName || (state.user.email || '').split('@')[0] || 'عضو أولامي'),
+        email: state.user.email || '',
+        points: ECON.welcome.points,
+        earnedTotal: ECON.welcome.points,
+        day: dayKey(),
+        earned: { welcome: ECON.welcome.points },
+        last: {},
+        streak: { count: 0, lastDay: '' },
+        created: Date.now()
+      };
+      return ref.set(fresh).then(function () {
+        return ref.collection('ledger').add({ kind: 'welcome', delta: ECON.welcome.points, reason: 'حساب جديد', site: SITE, ts: Date.now() });
+      }).then(function () { return fresh; });
+    }).then(function (d) {
+      state.doc = d;
+      return maybeDaily(d);
+    });
+  }
+
+  function maybeDaily(d) {
+    var today = dayKey();
+    if (d.lastDailyDay === today) return Promise.resolve(d);
+    var yest = dayKey(new Date(Date.now() - 86400000));
+    var count = (d.streak && d.streak.lastDay === yest) ? (d.streak.count || 0) + 1 : 1;
+    var pts = ECON.daily.points;
+    if (count >= 7) pts = ECON.streak.bonus7;
+    else if (count >= 3) pts = ECON.streak.bonus3;
+    var upd = {
+      points: (d.points || 0) + pts,
+      earnedTotal: (d.earnedTotal || 0) + pts,
+      day: today,
+      'earned.daily': ((d.earned && d.earned.daily) || 0) + pts,
+      'earnedTotalDay': ((d.day === today ? d.earnedTotalDay : 0) || 0) + pts,
+      lastDailyDay: today,
+      streak: { count: count, lastDay: today }
+    };
+    return userRef().update(upd).then(function () {
+      return userRef().collection('ledger').add({ kind: 'daily', delta: pts, reason: 'دخول يومي (سلسلة ' + count + ')', site: SITE, ts: Date.now() });
+    }).then(function () {
+      d.points = upd.points; d.earnedTotal = upd.earnedTotal; d.day = today;
+      d.earned = d.earned || {}; d.earned.daily = upd['earned.daily'];
+      d.lastDailyDay = today; d.streak = upd.streak;
+      return d;
+    });
+  }
+
+  function award(kind) {
+    if (!state.user || !fb) return Promise.resolve(0);
+    var rule = ECON[kind];
+    if (!rule) return Promise.resolve(0);
+    var today = dayKey();
+    return userRef().get().then(function (snap) {
+      if (!snap.exists) return 0;
+      var d = snap.data();
+      var sameDay = d.day === today;
+      var earned = sameDay ? (d.earned || {}) : {};
+      var used = earned[kind] || 0;
+      var room = Math.max(0, rule.cap - used);
+      if (room <= 0) return 0;
+      var give = Math.min(rule.points, room);
+      var totalToday = Object.keys(earned).reduce(function (a, k) { return a + (earned[k] || 0); }, 0);
+      give = Math.min(give, Math.max(0, ECON.dailyCapTotal - totalToday));
+      if (give <= 0) return 0;
+      var upd = { points: (d.points || 0) + give, earnedTotal: (d.earnedTotal || 0) + give, day: today };
+      upd['earned.' + kind] = used + give;
+      return userRef().update(upd).then(function () {
+        return userRef().collection('ledger').add({ kind: kind, delta: give, reason: LABEL[kind] || kind, site: SITE, ts: Date.now() });
+      }).then(function () {
+        d.points = upd.points; d.earnedTotal = upd.earnedTotal; d.day = today;
+        d.earned = earned; d.earned[kind] = used + give;
+        state.doc = d; paint(); emit();
+        return give;
+      });
+    }).catch(function (e) { console.warn('[AwlamyID] award', e); return 0; });
+  }
+
+  var LABEL = { play: 'لعب', read: 'قراءة', daily: 'دخول يومي', activate: 'تفعيل الحساب' };
+
+  function spend(amount, reason) {
+    if (!state.user || !fb) return Promise.reject(new Error('need-login'));
+    amount = Math.round(amount || 0);
+    if (amount <= 0) return Promise.reject(new Error('bad-amount'));
+    return userRef().get().then(function (snap) {
+      if (!snap.exists) throw new Error('no-doc');
+      var d = snap.data();
+      if ((d.points || 0) < amount) throw new Error('no-points');
+      return userRef().update({ points: d.points - amount }).then(function () {
+        return userRef().collection('ledger').add({ kind: 'spend', delta: -amount, reason: reason || 'استخدام', site: SITE, ts: Date.now() });
+      }).then(function () {
+        d.points -= amount; state.doc = d; paint(); emit();
+        return d.points;
+      });
+    });
+  }
+
+  function ledger(limit) {
+    if (!state.user || !fb) return Promise.resolve([]);
+    return userRef().collection('ledger').orderBy('ts', 'desc').limit(limit || 12).get()
+      .then(function (q) { var out = []; q.forEach(function (x) { out.push(x.data()); }); return out; });
+  }
+
+  /* ---------- UI ---------- */
+  var root, chip, sheet, sheetBody, toastEl;
+
+  function injectCSS() {
+    if (document.getElementById('awl-id-css')) return;
+    var css = [
+      ':root{--awl-gold:#d4af37;--awl-gold2:#f0cf6a;--awl-black:#0d0d0f;--awl-ink:#17171b;}',
+      '#awl-id-chip{position:fixed;left:10px;bottom:14px;z-index:2147483000;display:flex;align-items:center;gap:6px;',
+      'background:linear-gradient(135deg,#1a1a1e,#0d0d0f);color:#f6e6b4;border:1px solid rgba(212,175,55,.55);',
+      'border-radius:999px;padding:7px 12px;font:600 13px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial;',
+      'box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer;direction:rtl;max-width:calc(100vw - 20px);',
+      '-webkit-tap-highlight-color:transparent;transition:transform .15s ease,box-shadow .15s ease}',
+      '#awl-id-chip:active{transform:scale(.97)}',
+      '#awl-id-chip .g{color:var(--awl-gold2);font-weight:800}',
+      '#awl-id-chip .n{color:#fff;font-weight:700}',
+      '#awl-id-ov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:2147483001;opacity:0;pointer-events:none;transition:opacity .18s ease}',
+      '#awl-id-ov.on{opacity:1;pointer-events:auto}',
+      '#awl-id-sheet{position:fixed;left:0;right:0;bottom:0;z-index:2147483002;background:#101014;color:#eee;direction:rtl;',
+      'border-radius:18px 18px 0 0;border-top:1px solid rgba(212,175,55,.5);padding:16px 16px 22px;max-height:86vh;overflow:auto;',
+      'transform:translateY(102%);transition:transform .22s cubic-bezier(.2,.8,.2,1);font:400 14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial}',
+      '#awl-id-sheet.on{transform:translateY(0)}',
+      '#awl-id-sheet h3{margin:0 0 2px;font-size:17px;color:var(--awl-gold2)}',
+      '#awl-id-sheet .sub{color:#9a9aa2;font-size:12px;margin-bottom:12px}',
+      '#awl-id-sheet input{width:100%;box-sizing:border-box;background:#1a1a20;border:1px solid #2c2c34;color:#fff;',
+      'border-radius:11px;padding:11px 12px;margin:6px 0;font:400 14px/1.2 inherit;direction:rtl}',
+      '#awl-id-sheet button.b{width:100%;box-sizing:border-box;border:0;border-radius:11px;padding:12px;margin-top:8px;',
+      'font:700 14px/1 inherit;cursor:pointer;background:linear-gradient(135deg,var(--awl-gold2),var(--awl-gold));color:#241c00}',
+      '#awl-id-sheet button.g2{background:#1c1c22;color:#e8d9a5;border:1px solid #33333c}',
+      '#awl-id-sheet .bal{display:flex;align-items:baseline;gap:8px;margin:6px 0 10px}',
+      '#awl-id-sheet .bal b{font-size:30px;color:#fff;letter-spacing:.5px}',
+      '#awl-id-sheet .bal span{color:#9a9aa2;font-size:12px}',
+      '#awl-id-sheet ul{list-style:none;margin:6px 0 0;padding:0}',
+      '#awl-id-sheet li{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #1e1e24;font-size:13px}',
+      '#awl-id-sheet li .d{font-weight:700}',
+      '#awl-id-sheet li .p{color:#7ed957}#awl-id-sheet li .m{color:#ff8a8a}',
+      '#awl-id-sheet .err{color:#ff9b9b;font-size:12px;margin-top:6px;min-height:16px}',
+      '#awl-id-toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%) translateY(10px);background:#1a1a20;color:#f6e6b4;',
+      'border:1px solid rgba(212,175,55,.5);border-radius:999px;padding:9px 16px;font:700 13px/1 inherit;z-index:2147483003;',
+      'opacity:0;pointer-events:none;transition:all .2s ease;direction:rtl;max-width:90vw;text-align:center}',
+      '#awl-id-toast.on{opacity:1;transform:translateX(-50%) translateY(0)}'
+    ].join('');
+    var st = el('style'); st.id = 'awl-id-css'; st.textContent = css; document.head.appendChild(st);
+  }
+
+  function toast(msg) {
+    if (!toastEl) { toastEl = el('div'); toastEl.id = 'awl-id-toast'; document.body.appendChild(toastEl); }
+    toastEl.textContent = msg; toastEl.classList.add('on');
+    clearTimeout(toastEl._t); toastEl._t = setTimeout(function () { toastEl.classList.remove('on'); }, 2600);
+  }
+
+  function build() {
+    if (root) return;
+    injectCSS();
+    root = el('div'); root.id = 'awl-id-root'; root.dir = 'rtl';
+    chip = el('button'); chip.id = 'awl-id-chip'; chip.type = 'button';
+    chip.addEventListener('click', openSheet);
+    root.appendChild(chip);
+
+    var ov = el('div'); ov.id = 'awl-id-ov';
+    ov.addEventListener('click', closeSheet);
+    root.appendChild(ov);
+
+    sheet = el('div'); sheet.id = 'awl-id-sheet';
+    sheetBody = el('div');
+    sheet.appendChild(sheetBody);
+    root.appendChild(sheet);
+
+    document.body.appendChild(root);
+    paint();
+  }
+
+  function paint() {
+    if (!chip) return;
+    if (state.user) {
+      var pts = state.doc ? state.doc.points : 0;
+      chip.innerHTML = '<span class="g">أولامي ID</span><span class="n">' + fmt(pts) + '</span>';
+    } else {
+      chip.innerHTML = '<span class="g">أولامي ID</span><span class="n">دخول</span>';
+    }
+  }
+
+  function emit() { state.listeners.forEach(function (f) { try { f(state); } catch (e) {} }); }
+
+  function openSheet() { build(); renderSheet(); sheet.classList.add('on'); document.getElementById('awl-id-ov').classList.add('on'); }
+  function closeSheet() {
+    if (!sheet) return;
+    sheet.classList.remove('on');
+    var ov = document.getElementById('awl-id-ov'); if (ov) ov.classList.remove('on');
+  }
+
+  function renderSheet() {
+    sheetBody.innerHTML = '';
+    if (!state.user) return renderAuth();
+    renderWallet();
+  }
+
+  function renderAuth() {
+    var h = el('h3', null, 'أولامي ID');
+    var s = el('div', 'sub', 'حساب واحد لكل مواقع أولامي: شوف، عوالم، المتجر، الألعاب، الأدوات.');
+    sheetBody.appendChild(h); sheetBody.appendChild(s);
+
+    var email = el('input'); email.type = 'email'; email.placeholder = 'الإيميل'; email.autocomplete = 'email';
+    var pass = el('input'); pass.type = 'password'; pass.placeholder = 'كلمة السر'; pass.autocomplete = 'current-password';
+    var name = el('input'); name.type = 'text'; name.placeholder = 'اسمك (للتسجيل الجديد)'; name.style.display = 'none';
+    var err = el('div', 'err');
+    var bLogin = el('button', 'b', 'دخول');
+    var bSignup = el('button', 'b g2', 'حساب جديد');
+    var bGoogle = el('button', 'b g2', 'الدخول بجوجل');
+
+    sheetBody.appendChild(email); sheetBody.appendChild(pass); sheetBody.appendChild(name);
+    sheetBody.appendChild(bLogin); sheetBody.appendChild(bSignup); sheetBody.appendChild(bGoogle);
+    sheetBody.appendChild(err);
+
+    bLogin.onclick = function () {
+      err.textContent = '';
+      bLogin.textContent = '...';
+      ensureFirebase().then(function (f) { return f.auth.signInWithEmailAndPassword(email.value.trim(), pass.value); })
+        .catch(function (e) { err.textContent = authErr(e); })
+        .then(function () { bLogin.textContent = 'دخول'; });
+    };
+    var signupMode = false;
+    bSignup.onclick = function () {
+      if (!signupMode) { signupMode = true; name.style.display = 'block'; bSignup.textContent = 'إنشاء الحساب'; err.textContent = ''; return; }
+      err.textContent = ''; bSignup.textContent = '...';
+      ensureFirebase().then(function (f) {
+        return f.auth.createUserWithEmailAndPassword(email.value.trim(), pass.value).then(function (cred) {
+          return cred.user.updateProfile({ displayName: name.value.trim() || '' }).then(function () { return cred; });
+        });
+      }).catch(function (e) { err.textContent = authErr(e); })
+        .then(function () { bSignup.textContent = 'حساب جديد'; });
+    };
+    bGoogle.onclick = function () {
+      err.textContent = '';
+      ensureFirebase().then(function (f) {
+        var p = new window.firebase.auth.GoogleAuthProvider();
+        return f.auth.signInWithPopup(p);
+      }).catch(function (e) { err.textContent = authErr(e); });
+    };
+  }
+
+  function authErr(e) {
+    var c = (e && e.code) || '';
+    if (c.indexOf('wrong-password') > -1 || c.indexOf('invalid-credential') > -1) return 'الإيميل أو كلمة السر غلط';
+    if (c.indexOf('user-not-found') > -1) return 'مفيش حساب بالإيميل ده — اضغط «حساب جديد»';
+    if (c.indexOf('email-already-in-use') > -1) return 'الإيميل مسجل قبل كده — اعمل دخول';
+    if (c.indexOf('weak-password') > -1) return 'كلمة السر قصيرة (6 حروف على الأقل)';
+    if (c.indexOf('invalid-email') > -1) return 'الإيميل مش صحيح';
+    if (c.indexOf('too-many-requests') > -1) return 'محاولات كتير — استنى شوية';
+    if (c.indexOf('popup-closed') > -1) return 'اتقفلت نافذة جوجل';
+    return 'حصل خطأ: ' + (c || (e && e.message) || 'جرّب تاني');
+  }
+
+  function renderWallet() {
+    var d = state.doc || { points: 0, earned: {} };
+    var h = el('h3', null, 'محفظتي');
+    var s = el('div', 'sub', (d.name || '') + ' · ' + (state.user.email || ''));
+    var bal = el('div', 'bal', '<b>' + fmt(d.points) + '</b><span>نقطة</span>');
+    sheetBody.appendChild(h); sheetBody.appendChild(s); sheetBody.appendChild(bal);
+
+    var today = d.day === dayKey() ? (d.earned || {}) : {};
+    var parts = [];
+    if (today.daily) parts.push('دخول ' + today.daily);
+    if (today.play) parts.push('لعب ' + today.play);
+    if (today.read) parts.push('قراءة ' + today.read);
+    if (parts.length) sheetBody.appendChild(el('div', 'sub', 'كسبت النهاردة: ' + parts.join(' · ')));
+
+    var hub = el('button', 'b g2', 'افتح محفظتي كاملة');
+    hub.onclick = function () { location.href = HUB; };
+    sheetBody.appendChild(hub);
+
+    var lo = el('button', 'b g2', 'تسجيل خروج');
+    lo.onclick = function () { if (fb) fb.auth.signOut(); };
+    sheetBody.appendChild(lo);
+
+    var list = el('ul'); sheetBody.appendChild(list);
+    ledger(12).then(function (rows) {
+      rows.forEach(function (r) {
+        var li = el('li');
+        var when = new Date(r.ts).toLocaleDateString('ar-EG', { day: '2-digit', month: '2-digit' });
+        li.innerHTML = '<span>' + (r.reason || r.kind) + ' <span style="color:#6f6f78;font-size:11px">' + when + '</span></span>' +
+          '<span class="' + (r.delta > 0 ? 'p' : 'm') + '">' + (r.delta > 0 ? '+' : '') + r.delta + '</span>';
+        list.appendChild(li);
+      });
+      if (!rows.length) list.appendChild(el('li', null, '<span style="color:#8a8a92">مفيش حركات لسه</span>'));
+    });
+  }
+
+  /* ---------- read tracking ---------- */
+  function trackRead() {
+    if (!state.user) return;
+    var key = 'awl_read_' + SITE + '_' + dayKey();
+    if (localStorage.getItem(key)) return;
+    var acc = 0, last = Date.now();
+    var tick = setInterval(function () {
+      if (document.hidden) { last = Date.now(); return; }
+      var now = Date.now(); acc += now - last; last = now;
+      if (acc >= ECON.read.minMs) {
+        clearInterval(tick);
+        award('read').then(function (g) {
+          if (g > 0) { localStorage.setItem(key, '1'); toast('+' + g + ' نقطة على القراءة'); }
+        });
+      }
+    }, 5000);
+    setTimeout(function () { clearInterval(tick); }, 20 * 60 * 1000);
+  }
+
+  /* ---------- game helper ---------- */
+  var gameStart = 0;
+  var game = {
+    start: function () { gameStart = Date.now(); },
+    finish: function () {
+      if (!gameStart) return Promise.resolve(0);
+      var ms = Date.now() - gameStart; gameStart = 0;
+      if (ms < ECON.play.minMs) return Promise.resolve(0);
+      return award('play').then(function (g) { if (g > 0) toast('+' + g + ' نقطة على اللعب'); return g; });
+    }
+  };
+
+  /* ---------- boot ---------- */
+  function boot() {
+    build();
+    ensureFirebase().then(function (f) {
+      f.auth.onAuthStateChanged(function (u) {
+        state.user = u || null;
+        if (!u) { state.doc = null; paint(); emit(); return; }
+        ensureDoc().then(function () { paint(); emit(); trackRead(); }).catch(function (e) {
+          console.warn('[AwlamyID] doc', e); paint(); emit();
+        });
+      });
+    }).catch(function (e) { console.warn('[AwlamyID] boot', e); });
+  }
+
+  window.AwlamyID = {
+    version: VERSION,
+    get site() { return SITE; },
+    get siteLabel() { return SITE_LABEL; },
+    user: function () { return state.user; },
+    doc: function () { return state.doc; },
+    balance: function () { return state.doc ? state.doc.points : 0; },
+    login: openSheet,
+    logout: function () { if (fb) fb.auth.signOut(); },
+    earn: award,
+    spend: spend,
+    ledger: ledger,
+    trackRead: trackRead,
+    game: game,
+    open: openSheet,
+    on: function (fn) { state.listeners.push(fn); if (state.ready) fn(state); }
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
