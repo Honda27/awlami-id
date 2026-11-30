@@ -122,12 +122,13 @@
       'earned.daily': ((d.earned && d.earned.daily) || 0) + pts,
       'earnedTotalDay': ((d.day === today ? d.earnedTotalDay : 0) || 0) + pts,
       lastDailyDay: today,
-      streak: { count: count, lastDay: today }
+      streak: { count: count, lastDay: today },
+      dayGain: ((d.day === today ? d.dayGain : 0) || 0) + pts
     };
     return userRef().update(upd).then(function () {
       return userRef().collection('ledger').add({ kind: 'daily', delta: pts, reason: 'دخول يومي (سلسلة ' + count + ')', site: SITE, ts: Date.now() });
     }).then(function () {
-      d.points = upd.points; d.earnedTotal = upd.earnedTotal; d.day = today;
+      d.points = upd.points; d.earnedTotal = upd.earnedTotal; d.day = today; d.dayGain = upd.dayGain;
       d.earned = d.earned || {}; d.earned.daily = upd['earned.daily'];
       d.lastDailyDay = today; d.streak = upd.streak;
       return d;
@@ -151,12 +152,13 @@
       var totalToday = Object.keys(earned).reduce(function (a, k) { return a + (earned[k] || 0); }, 0);
       give = Math.min(give, Math.max(0, ECON.dailyCapTotal - totalToday));
       if (give <= 0) return 0;
-      var upd = { points: (d.points || 0) + give, earnedTotal: (d.earnedTotal || 0) + give, day: today };
+      var upd = { points: (d.points || 0) + give, earnedTotal: (d.earnedTotal || 0) + give, day: today,
+                  dayGain: (sameDay ? (d.dayGain || 0) : 0) + give };
       upd['earned.' + kind] = used + give;
       return userRef().update(upd).then(function () {
         return userRef().collection('ledger').add({ kind: kind, delta: give, reason: LABEL[kind] || kind, site: SITE, ts: Date.now() });
       }).then(function () {
-        d.points = upd.points; d.earnedTotal = upd.earnedTotal; d.day = today;
+        d.points = upd.points; d.earnedTotal = upd.earnedTotal; d.day = today; d.dayGain = upd.dayGain;
         d.earned = earned; d.earned[kind] = used + give;
         state.doc = d; paint(); emit();
         return give;
