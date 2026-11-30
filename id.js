@@ -96,6 +96,7 @@
         earned: { welcome: ECON.welcome.points },
         last: {},
         streak: { count: 0, lastDay: '' },
+        dayGain: ECON.welcome.points,
         created: Date.now()
       };
       return ref.set(fresh).then(function () {
