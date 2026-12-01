@@ -97,6 +97,7 @@
 </div>
 
 <script src="id.js"></script>
+<!-- minute-challenge v2: "العب تاني" يستدعي startSession مباشرة ويصفّر الحالة -->
 <script>
 (function(){
   var API = window.AwlamyID;
@@ -163,9 +164,10 @@
     });
   }
 
-  document.getElementById('startBtn').onclick=function(){
+  function startSession(){
     if(running) return;
-    running=true; correct=0; timeLeft=60;
+    if(timerId){ clearInterval(timerId); timerId=null; }
+    running=true; correct=0; timeLeft=60; cur=null;
     scoreEl.textContent='0 صح'; timerEl.textContent='60 ثانية';
     API.game.start();
     nextQ();
@@ -175,11 +177,13 @@
         clearInterval(timerId); running=false;
         qEl.textContent='خلص الوقت — '+correct+' إجابة صح';
         optsEl.innerHTML='<button id="againBtn">العب تاني</button>';
-        document.getElementById('againBtn').onclick=function(){ document.getElementById('startBtn').click(); };
+        document.getElementById('againBtn').onclick=startSession;
+        timerId=null;
         API.game.finish().then(refresh);
       }
     },1000);
-  };
+  }
+  document.getElementById('startBtn').onclick=startSession;
 
   API.on(refresh);
   API.mount('#idbal');
