@@ -475,10 +475,10 @@
         if (sheet && sheet.classList.contains('on')) closeSheet();
         if (!u) { state.doc = null; paint(); emit(); return; }
         ensureDoc().then(function () { paint(); emit(); trackRead(); return badgeSync(); }).catch(function (e) {
-          console.warn('[AwlamyID] doc', e); paint(); emit();
+          paint(); emit();
         });
       });
-    }).catch(function (e) { console.warn('[AwlamyID] boot', e); });
+    }).catch(function () {});
   }
 
   window.AwlamyID = {
