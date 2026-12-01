@@ -55,12 +55,16 @@
     <div class="idbal" id="idbal"></div>
   </header>
 
-  <div class="card gate" id="gate">
+  <div class="card gate" id="loading">
+    <b>جاري تحميل لوحتك…</b>
+  </div>
+
+  <div class="card gate" id="gate" style="display:none">
     <b>سجّل دخولك وشوف لوحتك وكمّل تحدي اليوم</b>
     <button id="gateLogin">دخول أولامي ID</button>
   </div>
 
-  <div id="preview">
+  <div id="preview" style="display:none">
     <div class="card"><h2>إحصائياتك</h2><div class="msg">رصيدك، سلسلتك، وكل ما كسبته في رسم بياني لآخر 7 أيام</div></div>
     <div class="card"><h2>تحدي اليوم المشترك</h2><div class="msg">5 أسئلة سريعة، أجب على 4 صح وخذ 30 نقطة كل يوم</div></div>
     <div class="card"><h2>تنبيهاتك</h2><div class="msg">اختر التذكيرات اللي تهمك: التحدي، السلسلة، والمزايا الجديدة</div></div>
@@ -220,6 +224,7 @@
   var inited=false;
   function refresh(){
     var u=API.user();
+    var ld=$('loading'); if(ld)ld.style.display='none';
     $('gate').style.display=u?'none':'';
     $('app').style.display=u?'':'none';
     $('preview').style.display=u?'none':'';
