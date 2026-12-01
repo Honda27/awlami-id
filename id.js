@@ -17,14 +17,9 @@
     play:   { points: 20, cap: 100, minMs: 60000 },
     read:   { points: 5,  cap: 30,  minMs: 60000 },
     activate: { points: 50 },
-    share:  { points: 5,  cap: 20 },
-    challenge: { points: 30, cap: 30 },
     welcome: { points: 50 },
     dailyCapTotal: 300
   };
-
-  // قاعدة الصرف (قرار المالك 1 ديسمبر): النقاط تُستبدل بخصومات فقط خارج هامش الربح؛ ممنوع أي صرف نقدي أو رصيد حقيقي حتى قرار لاحق.
-  var POLICY = { redeem: 'discount-only', cash: false, realBalance: 'pending-owner-decision' };
 
   var FIREBASE = {
     apiKey: "AIzaSyA04ouAcwWskWTvmwjPCyLtjtvCXE_2Wf0",
@@ -113,6 +108,38 @@
     });
   }
 
+  /* ---------- public badge (public/{uid}) ---------- */
+  function cleanBadgeName(raw) {
+    var n = String(raw || '').replace(/[<>]/g, '').replace(/(https?:\/\/|www\.)\S+/gi, '').replace(/\s+/g, ' ').trim();
+    if (n.length > 120) n = n.slice(0, 120).trim();
+    if (n.length < 2) n = 'عضو أولامي';
+    return n;
+  }
+  function badgeLevel(pts) {
+    if (pts >= 2000) return 'بلاتيني';
+    if (pts >= 1000) return 'ذهبي';
+    if (pts >= 500) return 'فضي';
+    if (pts >= 200) return 'برونزي';
+    return 'عضو';
+  }
+  var badgeLast = '';
+  function badgeSync() {
+    if (!state.user || !fb) return Promise.resolve(0);
+    var uid = state.user.uid;
+    var name = cleanBadgeName(state.user.displayName || (state.user.email || '').split('@')[0]);
+    var level = badgeLevel(state.doc ? (state.doc.points || 0) : 0);
+    var sig = name + '|' + level;
+    if (sig === badgeLast) return Promise.resolve(0);
+    return fb.db.collection('users').doc(uid).get().then(function (us) {
+      if (!us.exists) return 0;
+      return fb.db.collection('public').doc(uid).set({
+        name: name,
+        level: level,
+        updated: window.firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true }).then(function () { badgeLast = sig; return 1; });
+    }).catch(function (e) { console.warn('[AwlamyID] badge', e && e.code); return 0; });
+  }
+
   function maybeDaily(d) {
     var today = dayKey();
     if (d.lastDailyDay === today) return Promise.resolve(d);
@@ -172,37 +199,7 @@
     }).catch(function (e) { console.warn('[AwlamyID] award', e); return 0; });
   }
 
-  var LABEL = { play: 'لعب', share: 'مشاركة', challenge: 'التحدي اليومي', read: 'قراءة', daily: 'دخول يومي', activate: 'تفعيل الحساب' };
-
-  function copyText(t) {
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t).then(function () { return true; }, function () { return legacyCopy(t); });
-    } catch (e) {}
-    return Promise.resolve(legacyCopy(t));
-  }
-  function legacyCopy(t) {
-    try {
-      var ta = el('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
-      document.body.appendChild(ta); ta.select(); var ok = document.execCommand('copy'); document.body.removeChild(ta); return !!ok;
-    } catch (e) { return false; }
-  }
-  function share(opts) {
-    if (!state.user) { openSheet(); return Promise.resolve(0); }
-    opts = opts || {};
-    var url = opts.url || location.href, title = opts.title || document.title;
-    var done = navigator.share
-      ? navigator.share({ title: title, url: url }).then(function () { return true; })
-      : copyText(url).then(function (ok) { if (ok) toast('تم نسخ الرابط'); return ok; });
-    return done.then(function (ok) {
-      if (!ok) return 0;
-      return award('share').then(function (g) { if (g > 0) toast('+' + g + ' نقطة على المشاركة'); return g; });
-    }).catch(function () { return 0; });
-  }
-
-  function refreshDoc() {
-    if (!state.user || !fb) return Promise.resolve(null);
-    return userRef().get().then(function (sn) { if (sn.exists) { state.doc = sn.data(); paint(); emit(); } return state.doc; });
-  }
+  var LABEL = { play: 'لعب', read: 'قراءة', daily: 'دخول يومي', activate: 'تفعيل الحساب' };
 
   function spend(amount, reason) {
     if (!state.user || !fb) return Promise.reject(new Error('need-login'));
@@ -475,7 +472,7 @@
         state.user = u || null;
         if (sheet && sheet.classList.contains('on')) closeSheet();
         if (!u) { state.doc = null; paint(); emit(); return; }
-        ensureDoc().then(function () { paint(); emit(); trackRead(); }).catch(function (e) {
+        ensureDoc().then(function () { paint(); emit(); trackRead(); return badgeSync(); }).catch(function (e) {
           console.warn('[AwlamyID] doc', e); paint(); emit();
         });
       });
@@ -490,9 +487,6 @@
     doc: function () { return state.doc; },
     balance: function () { return state.doc ? state.doc.points : 0; },
     login: openSheet,
-    share: share,
-    refresh: refreshDoc,
-    policy: POLICY,
     mount: mount,
     logout: function () { if (fb) fb.auth.signOut(); },
     earn: award,
