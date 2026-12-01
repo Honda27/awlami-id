@@ -199,6 +199,11 @@
     }).catch(function () { return 0; });
   }
 
+  function refreshDoc() {
+    if (!state.user || !fb) return Promise.resolve(null);
+    return userRef().get().then(function (sn) { if (sn.exists) { state.doc = sn.data(); paint(); emit(); } return state.doc; });
+  }
+
   function spend(amount, reason) {
     if (!state.user || !fb) return Promise.reject(new Error('need-login'));
     amount = Math.round(amount || 0);
@@ -486,6 +491,7 @@
     balance: function () { return state.doc ? state.doc.points : 0; },
     login: openSheet,
     share: share,
+    refresh: refreshDoc,
     policy: POLICY,
     mount: mount,
     logout: function () { if (fb) fb.auth.signOut(); },
