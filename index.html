@@ -97,7 +97,7 @@
 </div>
 
 <script src="id.js"></script>
-<!-- minute-challenge v2: "العب تاني" يستدعي startSession مباشرة ويصفّر الحالة -->
+<!-- minute-challenge v3 (daily limit message): "العب تاني" يستدعي startSession مباشرة ويصفّر الحالة -->
 <script>
 (function(){
   var API = window.AwlamyID;
@@ -164,7 +164,25 @@
     });
   }
 
+  var starting=false;
+  function showLimit(r,prefix){
+    running=false;
+    qEl.textContent = (prefix?prefix+'. ':'') + ((r && r.reason==='total') ? 'وصلت للحد اليومي لكل النقاط، ارجع بكرة' : 'وصلت للحد اليومي، ارجع بكرة');
+    timerEl.textContent=''; scoreEl.textContent='';
+    optsEl.innerHTML='<button id="startBtn" disabled>وصلت للحد اليومي</button>';
+  }
+  function checkLimit(){
+    return (API.game.room?API.game.room():Promise.resolve(null)).then(function(r){
+      if(r && r.left<=0 && !running){ showLimit(r); return true; }
+      return false;
+    });
+  }
   function startSession(){
+    if(running||starting) return;
+    starting=true;
+    checkLimit().then(function(capped){ starting=false; if(!capped) beginSession(); },function(){ starting=false; beginSession(); });
+  }
+  function beginSession(){
     if(running) return;
     if(timerId){ clearInterval(timerId); timerId=null; }
     running=true; correct=0; timeLeft=60; cur=null;
@@ -179,13 +197,21 @@
         optsEl.innerHTML='<button id="againBtn">العب تاني</button>';
         document.getElementById('againBtn').onclick=startSession;
         timerId=null;
-        API.game.finish().then(refresh);
+        API.game.finish().then(function(g){
+          refresh();
+          if(running||starting) return;
+          return (API.game.room?API.game.room():Promise.resolve(null)).then(function(r){
+            if(running||starting) return;
+            if(r && r.left<=0){ showLimit(r,'خلص الوقت — '+correct+' إجابة صح'+(g>0?' (+'+g+' نقطة)':'')); }
+            else if(!g){ qEl.textContent+=API.user()?' — النقاط ما اتسجّلتش للجلسة دي':' — سجّل الدخول عشان النقاط'; }
+          });
+        });
       }
     },1000);
   }
   document.getElementById('startBtn').onclick=startSession;
 
-  API.on(refresh);
+  API.on(function(){ refresh(); if(!running) checkLimit(); });
   API.mount('#idbal');
   setTimeout(refresh,1200);
 })();
