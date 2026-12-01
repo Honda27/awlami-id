@@ -231,7 +231,12 @@
       '#awl-id-toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%) translateY(10px);background:#1a1a20;color:#f6e6b4;',
       'border:1px solid rgba(212,175,55,.5);border-radius:999px;padding:9px 16px;font:700 13px/1 inherit;z-index:2147483003;',
       'opacity:0;pointer-events:none;transition:all .2s ease;direction:rtl;max-width:90vw;text-align:center}',
-      '#awl-id-toast.on{opacity:1;transform:translateX(-50%) translateY(0)}'
+      '#awl-id-toast.on{opacity:1;transform:translateX(-50%) translateY(0)}',
+      '.awl-pill{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(135deg,#1a1a1e,#0d0d0f);color:#f6e6b4;',
+      'border:1px solid rgba(212,175,55,.55);border-radius:999px;padding:7px 14px;font:700 13px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial;',
+      'cursor:pointer;direction:rtl;-webkit-tap-highlight-color:transparent;max-width:100%}',
+      '.awl-pill .g{color:var(--awl-gold2);font-weight:800}',
+      '.awl-pill .n{color:#fff;font-weight:700}'
     ].join('');
     var st = el('style'); st.id = 'awl-id-css'; st.textContent = css; document.head.appendChild(st);
   }
@@ -271,6 +276,23 @@
     } else {
       chip.innerHTML = '<span class="g">أولامي ID</span><span class="n">دخول</span>';
     }
+  }
+
+  function mount(sel) {
+    build();
+    var host = typeof sel === 'string' ? document.querySelector(sel) : sel;
+    if (!host) return null;
+    host.innerHTML = '';
+    var pill = el('button'); pill.type = 'button'; pill.className = 'awl-pill';
+    pill.addEventListener('click', openSheet);
+    host.appendChild(pill);
+    function paintPill() {
+      pill.innerHTML = '<span class="g">أولامي ID</span><span class="n">' +
+        (state.user ? fmt(state.doc ? state.doc.points : 0) + ' نقطة' : 'دخول') + '</span>';
+    }
+    state.listeners.push(paintPill);
+    paintPill();
+    return pill;
   }
 
   function emit() { state.listeners.forEach(function (f) { try { f(state); } catch (e) {} }); }
@@ -433,6 +455,7 @@
     doc: function () { return state.doc; },
     balance: function () { return state.doc ? state.doc.points : 0; },
     login: openSheet,
+    mount: mount,
     logout: function () { if (fb) fb.auth.signOut(); },
     earn: award,
     spend: spend,
