@@ -23,6 +23,9 @@
     dailyCapTotal: 300
   };
 
+  // قاعدة الصرف (قرار المالك 1 ديسمبر): النقاط تُستبدل بخصومات فقط خارج هامش الربح؛ ممنوع أي صرف نقدي أو رصيد حقيقي حتى قرار لاحق.
+  var POLICY = { redeem: 'discount-only', cash: false, realBalance: 'pending-owner-decision' };
+
   var FIREBASE = {
     apiKey: "AIzaSyA04ouAcwWskWTvmwjPCyLtjtvCXE_2Wf0",
     authDomain: "olami-family.firebaseapp.com",
@@ -483,6 +486,7 @@
     balance: function () { return state.doc ? state.doc.points : 0; },
     login: openSheet,
     share: share,
+    policy: POLICY,
     mount: mount,
     logout: function () { if (fb) fb.auth.signOut(); },
     earn: award,
