@@ -18,6 +18,7 @@
     read:   { points: 5,  cap: 30,  minMs: 60000 },
     activate: { points: 50 },
     share:  { points: 5,  cap: 20 },
+    challenge: { points: 30, cap: 30 },
     welcome: { points: 50 },
     dailyCapTotal: 300
   };
@@ -168,7 +169,7 @@
     }).catch(function (e) { console.warn('[AwlamyID] award', e); return 0; });
   }
 
-  var LABEL = { play: 'لعب', share: 'مشاركة', read: 'قراءة', daily: 'دخول يومي', activate: 'تفعيل الحساب' };
+  var LABEL = { play: 'لعب', share: 'مشاركة', challenge: 'التحدي اليومي', read: 'قراءة', daily: 'دخول يومي', activate: 'تفعيل الحساب' };
 
   function copyText(t) {
     try {
