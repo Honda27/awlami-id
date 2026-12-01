@@ -132,6 +132,8 @@
     if (sig === badgeLast) return Promise.resolve(0);
     return fb.db.collection('users').doc(uid).get().then(function (us) {
       if (!us.exists) return 0;
+      var u = us.data() || {};
+      if (u.acct === 'private' || u.ageBand === 'teen') { badgeLast = sig; return 0; }
       return fb.db.collection('profiles').doc(uid).set({
         name: name,
         level: level,
