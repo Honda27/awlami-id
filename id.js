@@ -108,7 +108,7 @@
     });
   }
 
-  /* ---------- public badge (public/{uid}) ---------- */
+  /* ---------- public badge (profiles/{uid}) ---------- */
   function cleanBadgeName(raw) {
     var n = String(raw || '').replace(/[<>]/g, '').replace(/(https?:\/\/|www\.)\S+/gi, '').replace(/\s+/g, ' ').trim();
     if (n.length > 120) n = n.slice(0, 120).trim();
@@ -132,7 +132,7 @@
     if (sig === badgeLast) return Promise.resolve(0);
     return fb.db.collection('users').doc(uid).get().then(function (us) {
       if (!us.exists) return 0;
-      return fb.db.collection('public').doc(uid).set({
+      return fb.db.collection('profiles').doc(uid).set({
         name: name,
         level: level,
         updated: window.firebase.firestore.FieldValue.serverTimestamp()
