@@ -66,6 +66,7 @@
     <div class="row">
       <button id="btnLogin">دخول / حساب جديد</button>
       <button class="ghost" id="btnLogout" style="display:none">خروج</button>
+      <button class="ghost" id="btnShare">شارك واكسب +5</button>
     </div>
   </div>
 
@@ -128,6 +129,7 @@
   }
   btnLogin.onclick=function(){ API.open(); };
   btnLogout.onclick=function(){ API.logout(); };
+  document.getElementById('btnShare').onclick=function(){ API.share({url:location.href,title:'أولامي ID'}); };
 
   // ---- mini game: صحّح الكلمة ----
   var WORDS=[
