@@ -108,7 +108,7 @@
   function refresh(){
     var u = API.user();
     var lc=ledgerEl.parentElement;
-    if(!u){ balEl.parentElement.style.display='none'; lc.style.display='none'; whoEl.textContent='سجّل دخولك وابدأ تكسب نقاط من أول لعبة 🎁'; btnLogout.style.display='none'; btnLogin.style.display=''; renderLedger([]); return; }
+    if(!u){ balEl.parentElement.style.display='none'; lc.style.display='none'; whoEl.textContent='سجّل دخولك وابدأ تكسب نقاط من أول لعبة'; btnLogout.style.display='none'; btnLogin.style.display=''; renderLedger([]); return; }
     balEl.parentElement.style.display=''; lc.style.display='';
     balEl.textContent = API.balance().toLocaleString('en-US');
     whoEl.textContent = (u.displayName || u.email || '');
