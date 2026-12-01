@@ -17,6 +17,7 @@
     play:   { points: 20, cap: 100, minMs: 60000 },
     read:   { points: 5,  cap: 30,  minMs: 60000 },
     activate: { points: 50 },
+    share:  { points: 5,  cap: 20 },
     welcome: { points: 50 },
     dailyCapTotal: 300
   };
@@ -167,7 +168,32 @@
     }).catch(function (e) { console.warn('[AwlamyID] award', e); return 0; });
   }
 
-  var LABEL = { play: 'لعب', read: 'قراءة', daily: 'دخول يومي', activate: 'تفعيل الحساب' };
+  var LABEL = { play: 'لعب', share: 'مشاركة', read: 'قراءة', daily: 'دخول يومي', activate: 'تفعيل الحساب' };
+
+  function copyText(t) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t).then(function () { return true; }, function () { return legacyCopy(t); });
+    } catch (e) {}
+    return Promise.resolve(legacyCopy(t));
+  }
+  function legacyCopy(t) {
+    try {
+      var ta = el('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+      document.body.appendChild(ta); ta.select(); var ok = document.execCommand('copy'); document.body.removeChild(ta); return !!ok;
+    } catch (e) { return false; }
+  }
+  function share(opts) {
+    if (!state.user) { openSheet(); return Promise.resolve(0); }
+    opts = opts || {};
+    var url = opts.url || location.href, title = opts.title || document.title;
+    var done = navigator.share
+      ? navigator.share({ title: title, url: url }).then(function () { return true; })
+      : copyText(url).then(function (ok) { if (ok) toast('تم نسخ الرابط'); return ok; });
+    return done.then(function (ok) {
+      if (!ok) return 0;
+      return award('share').then(function (g) { if (g > 0) toast('+' + g + ' نقطة على المشاركة'); return g; });
+    }).catch(function () { return 0; });
+  }
 
   function spend(amount, reason) {
     if (!state.user || !fb) return Promise.reject(new Error('need-login'));
@@ -455,6 +481,7 @@
     doc: function () { return state.doc; },
     balance: function () { return state.doc ? state.doc.points : 0; },
     login: openSheet,
+    share: share,
     mount: mount,
     logout: function () { if (fb) fb.auth.signOut(); },
     earn: award,
