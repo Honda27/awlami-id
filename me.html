@@ -58,6 +58,12 @@
     <button id="gateLogin">دخول أولامي ID</button>
   </div>
 
+  <div id="preview">
+    <div class="card"><h2>إحصائياتك</h2><div class="msg">رصيدك، سلسلتك، وكل ما كسبته في رسم بياني لآخر 7 أيام</div></div>
+    <div class="card"><h2>تحدي اليوم المشترك</h2><div class="msg">5 أسئلة سريعة، أجب على 4 صح وخذ 30 نقطة كل يوم</div></div>
+    <div class="card"><h2>تنبيهاتك</h2><div class="msg">اختر التذكيرات اللي تهمك: التحدي، السلسلة، والمزايا الجديدة</div></div>
+  </div>
+
   <div id="app" style="display:none">
     <div class="card">
       <h2>إحصائياتي</h2>
@@ -214,6 +220,7 @@
     var u=API.user();
     $('gate').style.display=u?'none':'';
     $('app').style.display=u?'':'none';
+    $('preview').style.display=u?'none':'';
     if(!u)return;
     renderStats();
     if(!inited){inited=true;initChallenge();initNotify();}
