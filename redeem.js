@@ -68,7 +68,7 @@
           var id = p.id + '_' + pct + '_' + order[k], now = Date.now();
           var pref = fdb.collection('pool').doc(id);
           var b = fdb.batch();
-          b.update(wref, { points: pts - t.cost });
+          b.update(wref, { points: pts - t.cost, lastClaim: id });
           b.update(pref, { claimedBy: uid, claimedAt: now });
           b.set(wref.collection('ledger').doc(), { kind: 'redeem', delta: -t.cost, reason: 'خصم ' + pct + '%', site: A.site, ts: now });
           return b.commit().then(function () {
