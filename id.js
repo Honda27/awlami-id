@@ -137,7 +137,7 @@
         level: level,
         updated: window.firebase.firestore.FieldValue.serverTimestamp()
       }, { merge: true }).then(function () { badgeLast = sig; return 1; });
-    }).catch(function (e) { console.warn('[AwlamyID] badge', e && e.code); return 0; });
+    }).catch(function () { return 0; });
   }
 
   function maybeDaily(d) {
