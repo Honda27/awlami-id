@@ -21,6 +21,7 @@
   header .brand{font:800 15px/1 -apple-system,sans-serif;letter-spacing:3px;color:var(--gold2)}
   header h1{margin:10px 0 6px;font-size:26px;line-height:1.3}
   header p{margin:0;color:var(--dim);font-size:13px}
+  .idbal{display:flex;justify-content:center;margin-top:12px}
   .card{background:linear-gradient(160deg,#17171c,#101014);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
   .bal{display:flex;align-items:baseline;gap:10px}
   .bal b{font-size:40px;line-height:1;color:#fff}
@@ -55,6 +56,7 @@
     <div class="brand">AWLAMY ID</div>
     <h1>أولامي ID</h1>
     <p>حساب واحد ومحفظة نقاط واحدة لكل مواقع أولامي</p>
+    <div class="idbal" id="idbal"></div>
   </header>
 
   <div class="card">
@@ -176,6 +178,7 @@
   };
 
   API.on(refresh);
+  API.mount('#idbal');
   setTimeout(refresh,1200);
 })();
 </script>
