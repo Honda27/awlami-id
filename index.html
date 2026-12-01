@@ -62,7 +62,7 @@
   <div class="card">
     <div class="bal"><b id="bal">0</b><span>نقطة</span></div>
     <div class="hint" id="who">سجّل الدخول تشوف رصيدك.</div>
-    <div class="hint" style="color:#c9b26a">النقاط داخلية للترفيه — مش قابلة للتحويل لفلوس أو جوائز.</div>
+    <div class="hint" style="color:#c9b26a">نقاط أولامي — تُجمع من أنشطتك وتُصرف داخل مواقعنا</div>
     <div class="row">
       <button id="btnLogin">دخول / حساب جديد</button>
       <button class="ghost" id="btnLogout" style="display:none">خروج</button>
@@ -107,7 +107,9 @@
 
   function refresh(){
     var u = API.user();
-    if(!u){ balEl.textContent='0'; whoEl.textContent='سجّل الدخول تشوف رصيدك.'; btnLogout.style.display='none'; btnLogin.style.display=''; renderLedger([]); return; }
+    var lc=ledgerEl.parentElement;
+    if(!u){ balEl.parentElement.style.display='none'; lc.style.display='none'; whoEl.textContent='سجّل دخولك وابدأ تكسب نقاط من أول لعبة 🎁'; btnLogout.style.display='none'; btnLogin.style.display=''; renderLedger([]); return; }
+    balEl.parentElement.style.display=''; lc.style.display='';
     balEl.textContent = API.balance().toLocaleString('en-US');
     whoEl.textContent = (u.displayName || u.email || '');
     btnLogout.style.display=''; btnLogin.style.display='none';
