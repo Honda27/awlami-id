@@ -458,6 +458,19 @@
   var gameStart = 0;
   var game = {
     start: function () { gameStart = Date.now(); },
+    // كام نقطة لسه متاحة للعب النهاردة (null = غير معروف: مش مسجّل أو فشلت القراءة). reason: play (سقف اللعب) أو total (السقف الكلي)
+    room: function () {
+      if (!state.user || !fb) return Promise.resolve(null);
+      return userRef().get().then(function (snap) {
+        if (!snap.exists) return null;
+        var d = snap.data();
+        var earned = d.day === dayKey() ? (d.earned || {}) : {};
+        var byKind = Math.max(0, ECON.play.cap - (earned.play || 0));
+        var totalToday = Object.keys(earned).reduce(function (a, k) { return a + (earned[k] || 0); }, 0);
+        var byTotal = Math.max(0, ECON.dailyCapTotal - totalToday);
+        return { left: Math.min(byKind, byTotal), reason: byKind <= byTotal ? 'play' : 'total' };
+      }).catch(function () { return null; });
+    },
     finish: function () {
       if (!gameStart) return Promise.resolve(0);
       var ms = Date.now() - gameStart; gameStart = 0;
