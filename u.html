@@ -80,7 +80,7 @@ var me = null, myProfile = null;
 
 function esc(s){ var d=document.createElement('div'); d.textContent=s==null?'':s; return d.innerHTML; }
 function param(n){ var m=location.search.match(new RegExp('[?&]'+n+'=([^&]+)')); return m?decodeURIComponent(m[1]):null; }
-function profileUrl(u){ return 'https://honda27.github.io/awlami-id/u.html?u='+u; }
+function profileUrl(u){ return 'https://awlami.pages.dev/awlami-id/u.html?u='+u; }
 
 /* ---------- عرض بروفايل ---------- */
 function renderProfile(p, uid){
@@ -126,7 +126,7 @@ function renderEdit(p){
   var h = '<div class="card"><h2>'+(myProfile?'تعديل صفحتي':'أنشئ صفحتك')+'</h2>'+
     '<label>الاسم</label><input type="text" id="fName" maxlength="40" value="'+esc(p.name||'')+'">'+
     '<label>اسم المستخدم (حروف إنجليزية صغيرة وأرقام و _ فقط)</label><input type="text" id="fUser" class="ltr" maxlength="20" value="'+esc(p.username||'')+'" '+(p.username?'disabled':'')+'>'+
-    (p.username?'':'<div class="hint">رابطك هيبقى: <span class="ltr">honda27.github.io/awlami-id/u.html?u=<b id="prevUser">اسمك</b></span></div>')+
+    (p.username?'':'<div class="hint">رابطك هيبقى: <span class="ltr">awlami.pages.dev/awlami-id/u.html?u=<b id="prevUser">اسمك</b></span></div>')+
     '<label>نبذة قصيرة (اختياري، 140 حرف)</label><textarea id="fBio" maxlength="140">'+esc(p.bio||'')+'</textarea>'+
     '<label>روابطك (حتى 5)</label><div id="linkRows"></div>'+
     '<div class="row"><button type="button" class="ghost" id="addLink">+ أضف رابط</button></div>'+
@@ -241,4 +241,3 @@ boot();
 </script>
 </body>
 </html>
-
