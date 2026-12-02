@@ -1,14 +1,15 @@
 /* ============================================================
    أولامي ID — حساب واحد ومحفظة نقاط لكل مواقع أولامي
    نسخة 1.0 — by HONDA
-   الاستخدام على أي موقع: <script src="https://honda27.github.io/awlami-id/id.js" defer></script>
+   الاستخدام على أي موقع: <script src="https://awlami.pages.dev/awlami-id/id.js" defer></script>
    ============================================================ */
 (function () {
   'use strict';
+  if (window.__awlIdLoaded) return; window.__awlIdLoaded = true;
 
-  var VERSION = '1.0.0';
+  var VERSION = '1.0.3';
   var SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
-  var HUB = 'https://honda27.github.io/awlami-id/';
+  var HUB = 'https://awlami.pages.dev/awlami-id/';
 
   // ---- إعدادات الاقتصاد: كل الأرقام هنا في مكان واحد ----
   var ECON = {
@@ -36,7 +37,7 @@
     'shoofcartoon.blogspot.com': 'شوف كرتون',
     'awlamyai.blogspot.com': 'أدوات AI',
     'awalemtv.blogspot.com': 'عوالم TV',
-    'honda27.github.io': 'شبكة أولامي'
+    'awlami.pages.dev': 'شبكة أولامي'
   }[SITE] || SITE;
 
   var state = { user: null, doc: null, ready: false, listeners: [] };
@@ -233,14 +234,17 @@
     if (document.getElementById('awl-id-css')) return;
     var css = [
       ':root{--awl-gold:#d4af37;--awl-gold2:#f0cf6a;--awl-black:#0d0d0f;--awl-ink:#17171b;}',
-      '#awl-id-chip{position:fixed;left:10px;bottom:14px;z-index:2147483000;display:flex;align-items:center;gap:6px;',
-      'background:linear-gradient(135deg,#1a1a1e,#0d0d0f);color:#f6e6b4;border:1px solid rgba(212,175,55,.55);',
-      'border-radius:999px;padding:7px 12px;font:600 13px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial;',
-      'box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer;direction:rtl;max-width:calc(100vw - 20px);',
-      '-webkit-tap-highlight-color:transparent;transition:transform .15s ease,box-shadow .15s ease}',
-      '#awl-id-chip:active{transform:scale(.97)}',
+      '#awl-id-chip{position:fixed;left:8px;bottom:8px;z-index:2147483000;display:flex;align-items:center;justify-content:center;',
+      'box-sizing:border-box;width:30px;height:30px;min-width:30px;padding:0;margin:0;',
+      'background:linear-gradient(135deg,#1a1a1e,#0d0d0f);color:#f6e6b4;border:1px solid rgba(212,175,55,.65);',
+      'border-radius:50%;font:800 11px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial;letter-spacing:.2px;',
+      'box-shadow:0 2px 8px rgba(0,0,0,.35);cursor:pointer;direction:ltr;',
+      '-webkit-tap-highlight-color:transparent;transition:transform .15s ease}',
+      '#awl-id-chip:active{transform:scale(.94)}',
       '#awl-id-chip .g{color:var(--awl-gold2);font-weight:800}',
-      '#awl-id-chip .n{color:#fff;font-weight:700}',
+      '#awl-id-chip.dk{position:relative!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;flex:0 0 30px;margin:0 6px!important;order:99;z-index:5}',
+      '#awl-id-chip.dka{position:absolute!important;left:8px!important;right:auto!important;bottom:auto!important;top:50%!important;transform:translateY(-50%);z-index:5}',
+      'html.awl-id-pad body{padding-bottom:46px!important}',
       '#awl-id-ov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:2147483001;opacity:0;pointer-events:none;transition:opacity .18s ease}',
       '#awl-id-ov.on{opacity:1;pointer-events:auto}',
       '#awl-id-sheet{position:fixed;left:0;right:0;bottom:0;z-index:2147483002;background:#101014;color:#eee;direction:rtl;',
@@ -300,15 +304,67 @@
 
     document.body.appendChild(root);
     paint();
+    dockChip();
+  }
+
+  /* الشارة مش بتعوم فوق المحتوى: بتتركّب جوه هيدر الموقع، وإلا شريط سفلي محجوز */
+  var HDR = ['.awn-bar', 'header.awn-bar', 'header', '.header-outer', '#header', '.navbar', '.topbar', 'nav'];
+  /* أقرب حاوية flex ظاهرة: الهيدر نفسه أو أول ابن مباشر له */
+  function flexIn(h) {
+    if (getComputedStyle(h).display.indexOf('flex') > -1) return h;
+    for (var i = 0; i < h.children.length; i++) {
+      var c = h.children[i];
+      if (c === chip || !c.offsetHeight) continue;
+      if (getComputedStyle(c).display.indexOf('flex') > -1 && c.offsetWidth > 200) return c;
+    }
+    return null;
+  }
+  function dockOnce() {
+    for (var i = 0; i < HDR.length; i++) {
+      var h = document.querySelector(HDR[i]);
+      if (!h || !h.offsetHeight || h.offsetHeight > 130 || h.offsetWidth < 200) continue;
+      var cs = getComputedStyle(h);
+      if (cs.position === 'fixed' || cs.position === 'sticky' || cs.position === 'relative' || cs.position === 'absolute' || cs.position === 'static') {
+        var fx = flexIn(h);
+        if (fx) { chip.className = 'dk'; fx.appendChild(chip); }
+        else { if (cs.position === 'static') h.style.position = 'relative'; chip.className = 'dka'; h.appendChild(chip); }
+        document.documentElement.classList.remove('awl-id-pad');
+        return true;
+      }
+    }
+    return false;
+  }
+  /* لو الهيدر الأساسي (.awn-bar) ظهر متأخر، انقل الشارة له بدل هيدر المدونة */
+  function redock() {
+    var b = document.querySelector('.awn-bar');
+    if (!b || !b.offsetHeight || chip.parentNode === b || b.contains(chip)) return;
+    var cs = getComputedStyle(b), fx = flexIn(b);
+    if (fx) { chip.className = 'dk'; fx.appendChild(chip); }
+    else { chip.className = 'dka'; if (cs.position === 'static') b.style.position = 'relative'; b.appendChild(chip); }
+    document.documentElement.classList.remove('awl-id-pad');
+  }
+  function dockChip() {
+    [900, 2200, 4500].forEach(function (t) { setTimeout(redock, t); });
+    try {
+      var mo = new MutationObserver(function () { if (document.querySelector('.awn-bar')) { redock(); if (chip.parentNode === document.querySelector('.awn-bar')) mo.disconnect(); } });
+      mo.observe(document.documentElement, { childList: true, subtree: true });
+      setTimeout(function () { mo.disconnect(); }, 20000);
+    } catch (e) {}
+    window.addEventListener('load', function () { setTimeout(redock, 300); });
+    if (dockOnce()) return;
+    chip.className = '';
+    document.documentElement.classList.add('awl-id-pad');
+    [400, 1500, 3500].forEach(function (t) { setTimeout(function () { if (chip.parentNode !== root) return; dockOnce(); }, t); });
+    window.addEventListener('load', function () { if (chip.parentNode === root) dockOnce(); });
   }
 
   function paint() {
     if (!chip) return;
     if (state.user) {
       var pts = state.doc ? state.doc.points : 0;
-      chip.innerHTML = '<span class="g">أولامي ID</span><span class="n">' + fmt(pts) + '</span>';
+      chip.innerHTML = '<span class="g">ID</span>'; chip.title = 'أولامي ID · ' + fmt(pts) + ' نقطة'; chip.setAttribute('aria-label', chip.title);
     } else {
-      chip.innerHTML = '<span class="g">أولامي ID</span><span class="n">دخول</span>';
+      chip.innerHTML = '<span class="g">ID</span>'; chip.title = 'أولامي ID · دخول'; chip.setAttribute('aria-label', chip.title);
     }
   }
 
@@ -404,10 +460,10 @@
     var d = state.doc || { points: 0, earned: {} };
     var h = el('h3', null, 'محفظتي');
     var s = el('div', 'sub', (d.name || '') + ' · ' + (state.user.email || ''));
- var idn = window.AwlamyEye ? window.AwlamyEye.idNumber(state.user.uid) : '';
- var idl = el('div', 'sub', idn ? 'أولامي ID: ' + idn + ' (اضغط للنسخ)' : '');
- idl.style.cursor = 'pointer'; idl.style.direction = 'rtl';
- idl.onclick = function () { try { navigator.clipboard.writeText(idn); idl.textContent = 'أولامي ID: ' + idn + ' (اتنسخ)'; } catch (x) {} };
+    var idn = window.AwlamyEye ? window.AwlamyEye.idNumber(state.user.uid) : '';
+    var idl = el('div', 'sub', idn ? 'أولامي ID: ' + idn + ' (اضغط للنسخ)' : '');
+    idl.style.cursor = 'pointer'; idl.style.direction = 'rtl';
+    idl.onclick = function () { try { navigator.clipboard.writeText(idn); idl.textContent = 'أولامي ID: ' + idn + ' (اتنسخ)'; } catch (x) {} };
     var bal = el('div', 'bal', '<b>' + fmt(d.points) + '</b><span>نقطة</span>');
     sheetBody.appendChild(h); sheetBody.appendChild(s); if (idn) sheetBody.appendChild(idl); sheetBody.appendChild(bal);
 
@@ -462,19 +518,6 @@
   var gameStart = 0;
   var game = {
     start: function () { gameStart = Date.now(); },
-    // كام نقطة لسه متاحة للعب النهاردة (null = غير معروف: مش مسجّل أو فشلت القراءة). reason: play (سقف اللعب) أو total (السقف الكلي)
-    room: function () {
-      if (!state.user || !fb) return Promise.resolve(null);
-      return userRef().get().then(function (snap) {
-        if (!snap.exists) return null;
-        var d = snap.data();
-        var earned = d.day === dayKey() ? (d.earned || {}) : {};
-        var byKind = Math.max(0, ECON.play.cap - (earned.play || 0));
-        var totalToday = Object.keys(earned).reduce(function (a, k) { return a + (earned[k] || 0); }, 0);
-        var byTotal = Math.max(0, ECON.dailyCapTotal - totalToday);
-        return { left: Math.min(byKind, byTotal), reason: byKind <= byTotal ? 'play' : 'total' };
-      }).catch(function () { return null; });
-    },
     finish: function () {
       if (!gameStart) return Promise.resolve(0);
       var ms = Date.now() - gameStart; gameStart = 0;
