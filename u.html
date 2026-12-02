@@ -52,6 +52,7 @@
   footer a{color:#c9b26a;text-decoration:none}
   #awl-id-chip{display:none !important}
 </style>
+<script src="awlami-eye.js"></script>
 </head>
 <body>
 <div class="wrap" id="app">
@@ -90,6 +91,7 @@ function renderProfile(p, uid){
     '<div class="avatar">'+esc(initial)+'</div>'+
     '<h1 class="pname">'+esc(p.name||'')+'</h1>'+
     '<div class="puser">@'+esc(p.username)+'</div>'+
+    (isOwner && window.AwlamyEye ? '<div class="puser">أولامي ID: '+AwlamyEye.idNumber(uid)+'</div>' : '')+
     (p.bio ? '<p class="pbio">'+esc(p.bio)+'</p>' : '')+
     '</div>';
   if(links.length){
@@ -239,3 +241,4 @@ boot();
 </script>
 </body>
 </html>
+
