@@ -7,7 +7,7 @@
   'use strict';
   if (window.__awlIdLoaded) return; window.__awlIdLoaded = true;
 
-  var VERSION = '1.2.0';
+  var VERSION = '1.2.1';
   var SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
   var HUB = 'https://awlami.pages.dev/awlami-id/';
 
@@ -56,8 +56,8 @@
       q.onsuccess = function () { try { fn(q.result.transaction('firebaseLocalStorage', 'readwrite').objectStore('firebaseLocalStorage'), res, rej); } catch (e) { rej(e); } };
     });
   }
-  var HUB_ORIGIN = 'https://awlami.pages.dev', HUB_URL = HUB_ORIGIN + '/awlami-id/hub.html';
-  var IS_HUB = location.origin === HUB_ORIGIN && /\/awlami-id\/hub\.html$/.test(location.pathname) && !!window.opener;
+  var HUB_ORIGIN = 'https://awlami.pages.dev', HUB_URL = HUB_ORIGIN + '/awlami-id/hub';
+  var IS_HUB = location.origin === HUB_ORIGIN && /\/awlami-id\/hub(\.html)?\/?$/.test(location.pathname) && !!window.opener;
   /* موقع عادي: زر "الدخول بحساب أولامي ID" بيفتح صفحة الحساب الموحد في نافذة صغيرة. الجلسة بتتنقل بـ postMessage
      بين دومينين معروفين بس، بعد موافقة المستخدم، ومن غير ما تظهر في أي رابط. */
   function hubLogin(done) {
