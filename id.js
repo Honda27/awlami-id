@@ -7,7 +7,7 @@
   'use strict';
   if (window.__awlIdLoaded) return; window.__awlIdLoaded = true;
 
-  var VERSION = '1.0.3';
+  var VERSION = '1.2.0';
   var SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
   var HUB = 'https://awlami.pages.dev/awlami-id/';
 
@@ -40,6 +40,85 @@
     'awlami.pages.dev': 'شبكة أولامي'
   }[SITE] || SITE;
 
+  /* ---------- دخول موحد بين دومينات أولامي (SSO) ----------
+     كل دومين (بلوجر، pages.dev، github.io) له تخزين منفصل في المتصفح، فالجلسة ما بتعدّيش لوحدها.
+     لما المستخدم (وهو داخل) يضغط رابط لموقع تاني من مواقعنا، بنحمل جلسته في جزء # من الرابط (ما بيتبعتش للسيرفر).
+     الموقع الهدف بيشيل الجزء فورا ويكتب الجلسة ويعيد التحميل مرة واحدة. الروابط لمواقعنا بس. */
+  var SSO_HOSTS = /^(awlamyhome|awalemtv|shoofcartoon|awlamy|awlamyai|awlamygames)\.blogspot\.com$|^awlami\.pages\.dev$|^honda27\.github\.io$/;
+  var SSO_KEY = 'firebase:authUser:' + FIREBASE.apiKey + ':[DEFAULT]';
+  var ssoUser = null;
+  function b64u(o) { return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function idb(fn) {
+    return new Promise(function (res, rej) {
+      var q = indexedDB.open('firebaseLocalStorageDb', 1);
+      q.onupgradeneeded = function () { try { q.result.createObjectStore('firebaseLocalStorage', { keyPath: 'fbase_key' }); } catch (e) {} };
+      q.onerror = function () { rej(q.error); };
+      q.onsuccess = function () { try { fn(q.result.transaction('firebaseLocalStorage', 'readwrite').objectStore('firebaseLocalStorage'), res, rej); } catch (e) { rej(e); } };
+    });
+  }
+  var HUB_ORIGIN = 'https://awlami.pages.dev', HUB_URL = HUB_ORIGIN + '/awlami-id/hub.html';
+  var IS_HUB = location.origin === HUB_ORIGIN && /\/awlami-id\/hub\.html$/.test(location.pathname) && !!window.opener;
+  /* موقع عادي: زر "الدخول بحساب أولامي ID" بيفتح صفحة الحساب الموحد في نافذة صغيرة. الجلسة بتتنقل بـ postMessage
+     بين دومينين معروفين بس، بعد موافقة المستخدم، ومن غير ما تظهر في أي رابط. */
+  function hubLogin(done) {
+    var w = window.open(HUB_URL, 'awlhub', 'width=420,height=680');
+    if (!w) { done && done('popup'); return; }
+    function on(e) {
+      if (e.origin !== HUB_ORIGIN || e.source !== w || !e.data || typeof e.data !== 'object') return;
+      if (e.data.awl === 'ready') { w.postMessage({ awl: 'hello' }, HUB_ORIGIN); return; }
+      if (e.data.awl === 'session') {
+        window.removeEventListener('message', on);
+        var p = e.data;
+        if (!p.r || !p.uid) return;
+        idb(function (st, res, rej) {
+          var g = st.get(SSO_KEY);
+          g.onsuccess = function () {
+            var cur = g.result && g.result.value;
+            if (cur && cur.uid && !cur.isAnonymous) { res(false); return; }
+            var pr = st.put({ fbase_key: SSO_KEY, value: {
+              uid: p.uid, email: p.e || null, emailVerified: !!p.v, displayName: p.n || null, isAnonymous: false,
+              providerData: p.e ? [{ providerId: 'password', uid: p.e, displayName: p.n || null, email: p.e, phoneNumber: null, photoURL: null }] : [],
+              stsTokenManager: { refreshToken: p.r, accessToken: '', expirationTime: 0 },
+              createdAt: String(Date.now()), lastLoginAt: String(Date.now()), apiKey: FIREBASE.apiKey, appName: '[DEFAULT]' } });
+            pr.onsuccess = function () { res(true); }; pr.onerror = function () { rej(pr.error); };
+          };
+          g.onerror = function () { rej(g.error); };
+        }).then(function (wrote) { if (wrote) location.reload(); }).catch(function () {});
+      }
+    }
+    window.addEventListener('message', on);
+  }
+  var hubReq = null;
+  function hubPanel() {
+    if (!IS_HUB || !hubReq) return;
+    var old = document.getElementById('awl-hubp'); if (old) old.remove();
+    if (!ssoUser) { return; }
+    var d = document.createElement('div'); d.id = 'awl-hubp';
+    d.style.cssText = 'position:fixed;inset:0;z-index:2147483600;background:#0b1512;color:#e8f5ee;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font-family:system-ui,sans-serif;direction:rtl';
+    var t = document.createElement('div'); t.style.cssText = 'font-size:18px;font-weight:700';
+    t.textContent = 'الدخول إلى ' + hubReq.host + ' بحساب ' + (ssoUser.name || ssoUser.email);
+    var ok = document.createElement('button'); ok.textContent = 'موافق، ادخلني';
+    ok.style.cssText = 'background:#10b981;color:#04130d;border:0;border-radius:12px;padding:14px 28px;font-size:16px;font-weight:700';
+    var no = document.createElement('button'); no.textContent = 'إلغاء';
+    no.style.cssText = 'background:transparent;color:#a7c7b8;border:1px solid #2c4a3d;border-radius:12px;padding:10px 24px;font-size:14px';
+    ok.onclick = function () {
+      try { window.opener.postMessage({ awl: 'session', uid: ssoUser.uid, e: ssoUser.email, v: ssoUser.v, n: ssoUser.name, r: ssoUser.r }, hubReq.origin); } catch (e) {}
+      window.close();
+    };
+    no.onclick = function () { window.close(); };
+    d.appendChild(t); d.appendChild(ok); d.appendChild(no); document.body.appendChild(d);
+  }
+  if (IS_HUB) {
+    window.addEventListener('message', function (e) {
+      if (e.source !== window.opener || !e.data || e.data.awl !== 'hello') return;
+      if (!SSO_HOSTS.test(new URL(e.origin).hostname) || e.origin.indexOf('https://') !== 0) return;
+      hubReq = { origin: e.origin, host: new URL(e.origin).host };
+      hubPanel();
+      if (!ssoUser && window.AwlamyID) window.AwlamyID.open();
+    });
+    try { window.opener.postMessage({ awl: 'ready' }, '*'); } catch (e) {}
+  }
+
   var state = { user: null, doc: null, ready: false, listeners: [] };
   var fb = null; // {auth, db}
 
@@ -70,9 +149,11 @@
   /* ---------- firebase (lazy) ---------- */
   function ensureFirebase() {
     if (fb) return Promise.resolve(fb);
-    return loadScript(SDK + 'firebase-app-compat.js')
+    /* If the page already loaded Firebase (e.g. rooms, app page), reuse it instead of replacing the global. */
+    var have = window.firebase && window.firebase.apps && window.firebase.auth && window.firebase.firestore;
+    return (have ? Promise.resolve() : loadScript(SDK + 'firebase-app-compat.js')
       .then(function () { return loadScript(SDK + 'firebase-auth-compat.js'); })
-      .then(function () { return loadScript(SDK + 'firebase-firestore-compat.js'); })
+      .then(function () { return loadScript(SDK + 'firebase-firestore-compat.js'); }))
       .then(function () {
         if (!window.firebase.apps.length) window.firebase.initializeApp(FIREBASE);
         fb = { auth: window.firebase.auth(), db: window.firebase.firestore() };
@@ -414,6 +495,7 @@
     var bGoogle = el('button', 'b g2', 'الدخول بجوجل');
 
     sheetBody.appendChild(email); sheetBody.appendChild(pass); sheetBody.appendChild(name);
+    if (location.origin !== HUB_ORIGIN) { var bHub = el('button', 'b g2', 'الدخول بحساب أولامي ID الموحد'); bHub.onclick = function () { err.textContent = ''; hubLogin(function (x) { if (x === 'popup') err.textContent = 'اسمح بالنوافذ المنبثقة وجرب تاني'; }); }; sheetBody.appendChild(bHub); }
     sheetBody.appendChild(bLogin); sheetBody.appendChild(bSignup); sheetBody.appendChild(bGoogle);
     sheetBody.appendChild(err);
 
@@ -459,7 +541,7 @@
   function renderWallet() {
     var d = state.doc || { points: 0, earned: {} };
     var h = el('h3', null, 'محفظتي');
-    var s = el('div', 'sub', (d.name || '') + ' · ' + (state.user.email || ''));
+    var s = el('div', 'sub', (d.name || ''));
     var idn = window.AwlamyEye ? window.AwlamyEye.idNumber(state.user.uid) : '';
     var idl = el('div', 'sub', idn ? 'أولامي ID: ' + idn + ' (اضغط للنسخ)' : '');
     idl.style.cursor = 'pointer'; idl.style.direction = 'rtl';
@@ -531,7 +613,10 @@
     build();
     ensureFirebase().then(function (f) {
       f.auth.onAuthStateChanged(function (u) {
+        if (u && u.isAnonymous) u = null; /* guest sessions are not Awlami ID accounts */
         state.user = u || null;
+        ssoUser = u ? { uid: u.uid, email: u.email, v: u.emailVerified, name: u.displayName, r: u.refreshToken } : null;
+        hubPanel();
         if (sheet && sheet.classList.contains('on')) closeSheet();
         if (!u) { state.doc = null; paint(); emit(); return; }
         ensureDoc().then(function () { paint(); emit(); trackRead(); return badgeSync(); }).catch(function (e) {
