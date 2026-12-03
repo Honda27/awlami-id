@@ -7,7 +7,7 @@
   'use strict';
   if (window.__awlIdLoaded) return; window.__awlIdLoaded = true;
 
-  var VERSION = '1.3.0';
+  var VERSION = '1.4.0';
   var SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
   var HUB = 'https://awlami.pages.dev/awlami-id/';
 
@@ -162,23 +162,26 @@
     d.style.cssText = 'position:fixed;inset:0;z-index:2147483600;background:#0b1512;color:#e8f5ee;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font-family:system-ui,sans-serif;direction:rtl';
     var t = document.createElement('div'); t.style.cssText = 'font-size:18px;font-weight:700';
     t.textContent = 'الدخول إلى ' + hubReq.host + ' بحساب ' + (ssoUser.name || ssoUser.email);
-    var ok = document.createElement('button'); ok.textContent = 'موافق، ادخلني';
+    var ok = document.createElement('button'); ok.textContent = 'ادخل الآن';
     ok.style.cssText = 'background:#10b981;color:#04130d;border:0;border-radius:12px;padding:14px 28px;font-size:16px;font-weight:700';
     var no = document.createElement('button'); no.textContent = 'إلغاء';
     no.style.cssText = 'background:transparent;color:#a7c7b8;border:1px solid #2c4a3d;border-radius:12px;padding:10px 24px;font-size:14px';
-    ok.onclick = function () {
+    var go = function () {
       if (hubReq.ret) {
+        if (window.__awlGo) return; window.__awlGo = 1;
         ok.disabled = true; ok.textContent = '...';
         var code = b64url(rnd(32));
         fb.db.collection('handoffs').doc(code).set({ uid: ssoUser.uid, e: ssoUser.email || '', v: !!ssoUser.v, n: ssoUser.name || '', r: ssoUser.r, host: hubReq.host,
           expAt: window.firebase.firestore.Timestamp.fromMillis(Date.now() + 60000) })
           .then(function () { var u = new URL(hubReq.ret.href); u.searchParams.set('awlcode', code); u.searchParams.set('awlstate', hubReq.st); location.replace(u.href); })
-          .catch(function (e) { ok.disabled = false; ok.textContent = 'تعذّر. حاول مرة أخرى'; hubToast('الدخول الموحد: فشل حفظ الكود في الخادم (الخطوة 2): ' + ((e && e.code) || 'خطأ')); });
+          .catch(function (e) { window.__awlGo = 0; ok.disabled = false; ok.textContent = 'تعذّر. حاول مرة أخرى'; hubToast('الدخول الموحد: فشل حفظ الكود في الخادم (الخطوة 2): ' + ((e && e.code) || 'خطأ')); });
         return;
       }
       try { window.opener.postMessage({ awl: 'session', uid: ssoUser.uid, e: ssoUser.email, v: ssoUser.v, n: ssoUser.name, r: ssoUser.r }, hubReq.origin); } catch (e) {}
       window.close();
     };
+    ok.onclick = go;
+    if (hubReq.ret) { t.textContent = 'جاري الدخول إلى ' + hubReq.host + ' بحساب ' + (ssoUser.name || ssoUser.email); setTimeout(go, 250); }
     no.onclick = function () { if (hubReq.ret) location.replace(hubReq.ret.href); else window.close(); };
     d.appendChild(t); d.appendChild(ok); d.appendChild(no); document.body.appendChild(d);
   }
@@ -560,6 +563,12 @@
     var s = el('div', 'sub', 'حساب واحد لكل مواقع أولامي: شوف، عوالم، المتجر، الألعاب، الأدوات.');
     sheetBody.appendChild(h); sheetBody.appendChild(s);
 
+    if (location.origin !== HUB_ORIGIN) {
+      var bH = el('button', 'b', 'الدخول بحساب أولامي ID');
+      bH.onclick = function () { bH.disabled = true; bH.textContent = 'جاري التحويل...'; hubRedirect(); };
+      sheetBody.appendChild(bH);
+      return;
+    }
     var email = el('input'); email.type = 'email'; email.placeholder = 'الإيميل'; email.autocomplete = 'email';
     var pass = el('input'); pass.type = 'password'; pass.placeholder = 'كلمة السر'; pass.autocomplete = 'current-password';
     var name = el('input'); name.type = 'text'; name.placeholder = 'اسمك (للتسجيل الجديد)'; name.style.display = 'none';
@@ -569,8 +578,7 @@
     var bGoogle = el('button', 'b g2', 'الدخول بجوجل');
 
     sheetBody.appendChild(email); sheetBody.appendChild(pass); sheetBody.appendChild(name);
-    if (location.origin !== HUB_ORIGIN) { var bHub = el('button', 'b g2', 'الدخول بحساب أولامي ID الموحد'); bHub.onclick = function () { hubRedirect(); }; sheetBody.appendChild(bHub); }
-    sheetBody.appendChild(bLogin); sheetBody.appendChild(bSignup); sheetBody.appendChild(bGoogle);
+        sheetBody.appendChild(bLogin); sheetBody.appendChild(bSignup); sheetBody.appendChild(bGoogle);
     sheetBody.appendChild(err);
 
     bLogin.onclick = function () {
