@@ -7,7 +7,7 @@
   'use strict';
   if (window.__awlIdLoaded) return; window.__awlIdLoaded = true;
 
-  var VERSION = '1.2.1';
+  var VERSION = '1.3.0';
   var SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
   var HUB = 'https://awlami.pages.dev/awlami-id/';
 
@@ -57,7 +57,63 @@
     });
   }
   var HUB_ORIGIN = 'https://awlami.pages.dev', HUB_URL = HUB_ORIGIN + '/awlami-id/hub';
-  var IS_HUB = location.origin === HUB_ORIGIN && /\/awlami-id\/hub(\.html)?\/?$/.test(location.pathname) && !!window.opener;
+  var IS_HUB = location.origin === HUB_ORIGIN && /\/awlami-id\/hub(\.html)?\/?$/.test(location.pathname);
+  var FS_REST = 'https://firestore.googleapis.com/v1/projects/' + FIREBASE.projectId + '/databases/(default)/documents';
+  function rnd(n) { var a = new Uint8Array(n); crypto.getRandomValues(a); return a; }
+  function hex(a) { return Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
+  function b64url(a) { return btoa(String.fromCharCode.apply(null, a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function writeSession(p) {
+    return idb(function (st, res, rej) {
+      var g = st.get(SSO_KEY);
+      g.onsuccess = function () {
+        var cur = g.result && g.result.value;
+        if (cur && cur.uid && !cur.isAnonymous) { res(false); return; }
+        var pr = st.put({ fbase_key: SSO_KEY, value: {
+          uid: p.uid, email: p.e || null, emailVerified: !!p.v, displayName: p.n || null, isAnonymous: false,
+          providerData: p.e ? [{ providerId: 'password', uid: p.e, displayName: p.n || null, email: p.e, phoneNumber: null, photoURL: null }] : [],
+          stsTokenManager: { refreshToken: p.r, accessToken: '', expirationTime: 0 },
+          createdAt: String(Date.now()), lastLoginAt: String(Date.now()), apiKey: FIREBASE.apiKey, appName: '[DEFAULT]' } });
+        pr.onsuccess = function () { res(true); }; pr.onerror = function () { rej(pr.error); };
+      };
+      g.onerror = function () { rej(g.error); };
+    });
+  }
+  /* ---- دخول موحد بالتحويل (بدون نافذة): الموقع يودّي المستخدم للهاب مع عنوان رجوع وحالة عشوائية.
+     الهاب يسجل الدخول على دومينه، يكتب كود لمرة واحدة، ويرجّع المستخدم بالكود. الموقع يبدّل الكود بالجلسة ويمسحه من العنوان. ---- */
+  function hubToast(m) {
+    try { var d = document.createElement('div'); d.setAttribute('role', 'alert'); d.textContent = m;
+      d.style.cssText = 'position:fixed;top:10px;left:10px;right:10px;z-index:2147483601;background:#3b1515;color:#ffd9d9;border:1px solid #8a2c2c;border-radius:12px;padding:12px 14px;font:600 14px system-ui,sans-serif;direction:rtl;text-align:center';
+      (document.body || document.documentElement).appendChild(d); setTimeout(function () { d.remove(); }, 9000); } catch (e) {}
+  }
+  function hubRedirect() {
+    var st = hex(rnd(16));
+    try { localStorage.setItem('awl_hub_state', JSON.stringify({ s: st, t: Date.now() })); } catch (e) {}
+    var u = new URL(location.href); u.searchParams.delete('awlcode'); u.searchParams.delete('awlstate');
+    location.href = HUB_URL + '?return=' + encodeURIComponent(u.href) + '&state=' + st;
+  }
+  (function consumeCode() {
+    try {
+      var u = new URL(location.href), code = u.searchParams.get('awlcode'), stt = u.searchParams.get('awlstate');
+      if (!code) return;
+      u.searchParams.delete('awlcode'); u.searchParams.delete('awlstate');
+      history.replaceState(null, '', u.pathname + (u.search || '') + u.hash);
+      var saved = null; try { saved = JSON.parse(localStorage.getItem('awl_hub_state') || 'null'); localStorage.removeItem('awl_hub_state'); } catch (e) {}
+      if (!/^[A-Za-z0-9_-]{40,64}$/.test(code)) { hubToast('الدخول الموحد: الكود غير صالح (الخطوة 3).'); return; }
+      if (!saved) { hubToast('الدخول الموحد: ما لقيتش طلب دخول مبدوء من هذا المتصفح (الخطوة 1). ابدأ من الزر مرة تانية.'); return; }
+      if (!stt || saved.s !== stt) { hubToast('الدخول الموحد: رمز الحالة لا يطابق (الخطوة 3).'); return; }
+      if (Date.now() - saved.t > 600000) { hubToast('الدخول الموحد: الطلب انتهى. ابدأ من جديد.'); return; }
+      var url = FS_REST + '/handoffs/' + code;
+      fetch(url).then(function (r) { if (!r.ok) { hubToast('الدخول الموحد: الخادم رفض قراءة الكود (HTTP ' + r.status + ') أو انتهى. (الخطوة 4)'); return null; } return r.json(); }).then(function (d) {
+        if (d === null) return;
+        fetch(url, { method: 'DELETE' }).catch(function () {}); /* مرة واحدة */
+        var f = d && d.fields; if (!f) { hubToast('الدخول الموحد: الجلسة فاضية (الخطوة 4).'); return; }
+        var p = { uid: f.uid && f.uid.stringValue, e: f.e && f.e.stringValue, v: !!(f.v && f.v.booleanValue), n: f.n && f.n.stringValue, r: f.r && f.r.stringValue, host: f.host && f.host.stringValue };
+        if (!p.uid || !p.r) { hubToast('الدخول الموحد: بيانات الجلسة ناقصة (الخطوة 4).'); return; }
+        if (p.host !== location.host) { hubToast('الدخول الموحد: الكود مطلوب لموقع تاني (الخطوة 4).'); return; }
+        return writeSession(p).then(function (w) { if (w) location.reload(); else hubToast('فيه حساب مسجل دخول بالفعل على هذا الموقع، فما اتبدلش.'); });
+      }).catch(function (e) { hubToast('الدخول الموحد: تعذّر الاتصال بالخادم (الخطوة 4).'); });
+    } catch (e) {}
+  })();
   /* موقع عادي: زر "الدخول بحساب أولامي ID" بيفتح صفحة الحساب الموحد في نافذة صغيرة. الجلسة بتتنقل بـ postMessage
      بين دومينين معروفين بس، بعد موافقة المستخدم، ومن غير ما تظهر في أي رابط. */
   function hubLogin(done) {
@@ -88,11 +144,20 @@
     }
     window.addEventListener('message', on);
   }
-  var hubReq = null;
+  var hubReq = null, hubBad = false;
+  if (IS_HUB) {
+    try {
+      var hq = new URL(location.href), rt = hq.searchParams.get('return'), hs = hq.searchParams.get('state');
+      var ru = rt && new URL(rt);
+      if (ru && ru.protocol === 'https:' && SSO_HOSTS.test(ru.hostname) && /^[a-f0-9]{32}$/.test(hs || '')) hubReq = { ret: ru, host: ru.host, st: hs };
+    } catch (e) {}
+    if (!hubReq && !window.opener) hubBad = true;
+  }
   function hubPanel() {
+    if (IS_HUB && hubBad && !document.getElementById('awl-hubp')) { hubToast('صفحة الحساب الموحد: رابط الرجوع غير مسموح أو ناقص (الخطوة 2). ارجع للموقع وابدأ من الزر.'); return; }
     if (!IS_HUB || !hubReq) return;
     var old = document.getElementById('awl-hubp'); if (old) old.remove();
-    if (!ssoUser) { return; }
+    if (!ssoUser) { setTimeout(function () { if (!ssoUser && window.AwlamyID) window.AwlamyID.open(); }, 400); return; }
     var d = document.createElement('div'); d.id = 'awl-hubp';
     d.style.cssText = 'position:fixed;inset:0;z-index:2147483600;background:#0b1512;color:#e8f5ee;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font-family:system-ui,sans-serif;direction:rtl';
     var t = document.createElement('div'); t.style.cssText = 'font-size:18px;font-weight:700';
@@ -102,13 +167,22 @@
     var no = document.createElement('button'); no.textContent = 'إلغاء';
     no.style.cssText = 'background:transparent;color:#a7c7b8;border:1px solid #2c4a3d;border-radius:12px;padding:10px 24px;font-size:14px';
     ok.onclick = function () {
+      if (hubReq.ret) {
+        ok.disabled = true; ok.textContent = '...';
+        var code = b64url(rnd(32));
+        fb.db.collection('handoffs').doc(code).set({ uid: ssoUser.uid, e: ssoUser.email || '', v: !!ssoUser.v, n: ssoUser.name || '', r: ssoUser.r, host: hubReq.host,
+          expAt: window.firebase.firestore.Timestamp.fromMillis(Date.now() + 60000) })
+          .then(function () { var u = new URL(hubReq.ret.href); u.searchParams.set('awlcode', code); u.searchParams.set('awlstate', hubReq.st); location.replace(u.href); })
+          .catch(function (e) { ok.disabled = false; ok.textContent = 'تعذّر. حاول مرة أخرى'; hubToast('الدخول الموحد: فشل حفظ الكود في الخادم (الخطوة 2): ' + ((e && e.code) || 'خطأ')); });
+        return;
+      }
       try { window.opener.postMessage({ awl: 'session', uid: ssoUser.uid, e: ssoUser.email, v: ssoUser.v, n: ssoUser.name, r: ssoUser.r }, hubReq.origin); } catch (e) {}
       window.close();
     };
-    no.onclick = function () { window.close(); };
+    no.onclick = function () { if (hubReq.ret) location.replace(hubReq.ret.href); else window.close(); };
     d.appendChild(t); d.appendChild(ok); d.appendChild(no); document.body.appendChild(d);
   }
-  if (IS_HUB) {
+  if (IS_HUB && window.opener) {
     window.addEventListener('message', function (e) {
       if (e.source !== window.opener || !e.data || e.data.awl !== 'hello') return;
       if (!SSO_HOSTS.test(new URL(e.origin).hostname) || e.origin.indexOf('https://') !== 0) return;
@@ -495,7 +569,7 @@
     var bGoogle = el('button', 'b g2', 'الدخول بجوجل');
 
     sheetBody.appendChild(email); sheetBody.appendChild(pass); sheetBody.appendChild(name);
-    if (location.origin !== HUB_ORIGIN) { var bHub = el('button', 'b g2', 'الدخول بحساب أولامي ID الموحد'); bHub.onclick = function () { err.textContent = ''; hubLogin(function (x) { if (x === 'popup') err.textContent = 'اسمح بالنوافذ المنبثقة وجرب تاني'; }); }; sheetBody.appendChild(bHub); }
+    if (location.origin !== HUB_ORIGIN) { var bHub = el('button', 'b g2', 'الدخول بحساب أولامي ID الموحد'); bHub.onclick = function () { hubRedirect(); }; sheetBody.appendChild(bHub); }
     sheetBody.appendChild(bLogin); sheetBody.appendChild(bSignup); sheetBody.appendChild(bGoogle);
     sheetBody.appendChild(err);
 
